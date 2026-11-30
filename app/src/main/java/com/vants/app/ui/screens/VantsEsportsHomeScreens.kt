@@ -167,7 +167,7 @@ fun VantsEsportsTopHeader(
             value = searchQuery,
             onValueChange = onSearchChange,
             singleLine = true,
-            placeholder = { Text("Buscar en VANTS · FACEIT · IGDB", color = Color(0xFF71717A), fontSize = 14.sp) },
+            placeholder = { Text("Buscar torneos, clubes y jugadores móvil", color = Color(0xFF71717A), fontSize = 14.sp) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFFA1A1AA), modifier = Modifier.size(19.dp)) },
             shape = RoundedCornerShape(10.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -262,9 +262,9 @@ fun VantsInicioScreen(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("ÚLTIMA PARTIDA · $activeGame", color = Color(0xFFA1A1AA), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("ÚLTIMA PARTIDA MÓVIL · $activeGame", color = Color(0xFFA1A1AA), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         Text("team_VANTS", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Mirage · 5v5", color = Color(0xFFD4D4D8), fontSize = 13.sp)
+                        Text("Bermuda · Escuadra 4v4", color = Color(0xFFD4D4D8), fontSize = 13.sp)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
                                 modifier = Modifier
@@ -601,7 +601,7 @@ fun VantsJugarScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Encuentra partida desde tu PC.\nSigue tu cola y acepta partidas aquí.",
+                            "Únete a salas competitivas desde tu Android.\nSigue tu cola y acepta partidas móvil aquí.",
                             color = Color(0xFFA1A1AA),
                             fontSize = 13.sp,
                             modifier = Modifier
@@ -712,8 +712,8 @@ fun VantsMonitorearScreen(
                 item {
                     Surface(shape = RoundedCornerShape(12.dp), color = VantsCardDark, border = BorderStroke(1.dp, VantsCardBorder), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Mirage · 5v5 · 8 : 13", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("K/D 0.9 · ADR 77 · Sincronizado con FACEIT", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                            Text("Bermuda · 4v4 · 4 : 2", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("K/D 1.4 · Daño 2.4k · Circuito Móvil VANTS", color = Color(0xFFA1A1AA), fontSize = 12.sp)
                         }
                     }
                 }

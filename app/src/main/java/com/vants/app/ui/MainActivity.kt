@@ -123,7 +123,7 @@ private fun VantsAndroidApp(
     val activity = context as? FragmentActivity
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val games = remember { listOf("CS2", "VAL", "FN", "LOL", "FC") }
+    val games = remember { listOf("FF", "WR", "MLBB", "CR", "CODM") }
     var activeGameIdx by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedNav by remember { mutableStateOf(EsportsNavTab.INICIO) }
