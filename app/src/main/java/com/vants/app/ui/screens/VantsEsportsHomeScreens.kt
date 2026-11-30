@@ -56,6 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.vants.app.R
 import com.vants.app.domain.LeaderboardEntryRecord
 import com.vants.app.ui.theme.VantsColors
 
@@ -86,7 +90,7 @@ fun VantsEsportsTopHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Avatar VANTS con punto verde en línea
+                // Logo oficial VANTS con punto verde en línea
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -96,11 +100,17 @@ fun VantsEsportsTopHeader(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1A0B0E))
-                            .border(1.5.dp, VantsColors.CrimsonBright, CircleShape),
+                            .background(Color(0xFF121216))
+                            .border(1.5.dp, VantsColors.CrimsonBright, CircleShape)
+                            .padding(6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(userInitial, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                        Image(
+                            painter = painterResource(id = R.drawable.vants_logo),
+                            contentDescription = "VANTS",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                     Box(
                         modifier = Modifier

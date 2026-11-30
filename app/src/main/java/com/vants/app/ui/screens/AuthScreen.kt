@@ -1,6 +1,7 @@
 package com.vants.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,21 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,9 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vants.app.R
 import com.vants.app.ui.theme.VantsColors
 
 @Composable
@@ -62,49 +61,42 @@ fun AuthScreen(
             .fillMaxSize()
             .background(VantsColors.Background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .padding(horizontal = 22.dp, vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // Logo oficial VANTS + título limpio "VANTS"
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .background(VantsColors.Crimson, RoundedCornerShape(14.dp)),
+                    .size(84.dp)
+                    .background(Color(0xFF121216), RoundedCornerShape(22.dp))
+                    .padding(14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Android,
-                    contentDescription = "Núcleo VANTS Android",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
+                Image(
+                    painter = painterResource(id = R.drawable.vants_logo),
+                    contentDescription = "VANTS",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            Column {
-                Text(
-                    text = "NÚCLEO VANTS",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = VantsColors.TextPrimary,
-                )
-                Text(
-                    text = "Aplicación Nativa Android · Fase 1",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = VantsColors.CrimsonBright,
-                )
-            }
+            Text(
+                text = "VANTS",
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.sp,
+            )
         }
 
-        Text(
-            text = "Orquestador multi-agente para esports móviles con aprobación humana obligatoria (HITL) y reglas estrictas en Firestore.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = VantsColors.TextSecondary,
-        )
-
         Card(
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = VantsColors.Surface),
             border = BorderStroke(1.dp, VantsColors.SurfaceBorder),
             shape = RoundedCornerShape(18.dp),
@@ -114,7 +106,7 @@ fun AuthScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    text = "Acceso seguro Android",
+                    text = if (isRegisterMode) "Crear cuenta" else "Iniciar sesión",
                     style = MaterialTheme.typography.titleMedium,
                     color = VantsColors.TextPrimary,
                 )
@@ -136,8 +128,10 @@ fun AuthScreen(
                         )
                     } else {
                         Text(
-                            text = "Continuar con Google (Credential Manager)",
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Continuar con Google",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -148,7 +142,7 @@ fun AuthScreen(
                 ) {
                     HorizontalDivider(modifier = Modifier.weight(1f), color = VantsColors.SurfaceBorder)
                     Text(
-                        text = "o correo verificado",
+                        text = "o con tu correo",
                         style = MaterialTheme.typography.labelMedium,
                         color = VantsColors.TextSecondary,
                     )
@@ -158,8 +152,8 @@ fun AuthScreen(
                 if (isRegisterMode) {
                     OutlinedTextField(
                         value = displayName,
-                        onValueChange = { displayName = it.take(48) },
-                        label = { Text("Nombre de operador (Coach / Director)") },
+                        onValueChange = { displayName = it },
+                        label = { Text("Nombre de jugador") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -190,7 +184,7 @@ fun AuthScreen(
                             onEmailSignIn(email, password)
                         }
                     },
-                    enabled = !isBusy,
+                    enabled = !isBusy && email.isNotBlank() && password.length >= 6 && (!isRegisterMode || displayName.isNotBlank()),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -198,8 +192,9 @@ fun AuthScreen(
                     border = BorderStroke(1.dp, VantsColors.SurfaceBorder),
                 ) {
                     Text(
-                        text = if (isRegisterMode) "Crear cuenta Android" else "Iniciar sesión con correo",
+                        text = if (isRegisterMode) "Crear cuenta" else "Entrar con correo",
                         color = VantsColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
 
@@ -208,59 +203,11 @@ fun AuthScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     Text(
-                        text = if (isRegisterMode) {
-                            "¿Ya tienes cuenta? Inicia sesión"
-                        } else {
-                            "¿Nuevo operador? Registra tu cuenta"
-                        },
+                        text = if (isRegisterMode) "¿Ya tienes cuenta? Inicia sesión" else "¿No tienes cuenta? Regístrate",
                         color = VantsColors.TextSecondary,
                     )
                 }
             }
         }
-
-        Surface(
-            color = VantsColors.SurfaceElevated,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, VantsColors.SurfaceBorder),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SecurityRow(
-                    icon = Icons.Default.VerifiedUser,
-                    text = "Firebase App Check (Play Integrity) y cero llaves privadas dentro del APK.",
-                )
-                SecurityRow(
-                    icon = Icons.Default.Lock,
-                    text = "Toda orden IA nace en pending_approval y requiere decisión humana terminal (HITL).",
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SecurityRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = VantsColors.Emerald,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = VantsColors.TextSecondary,
-        )
     }
 }

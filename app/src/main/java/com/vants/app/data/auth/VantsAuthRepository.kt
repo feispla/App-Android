@@ -8,8 +8,11 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -48,18 +51,17 @@ class VantsAuthRepository(
     suspend fun signInWithGoogle(activityContext: Context): Result<VantsAuthUser> {
         return try {
             val credentialManager = CredentialManager.create(activityContext)
-            val idToken = requestGoogleIdToken(
-                credentialManager = credentialManager,
-                activityContext = activityContext,
-                filterByAuthorizedAccounts = true,
-            ) ?: requestGoogleIdToken(
-                credentialManager = credentialManager,
-                activityContext = activityContext,
-                filterByAuthorizedAccounts = false,
-            )
+            val idToken = requestSignInWithGoogleToken(credentialManager, activityContext)
+                ?: requestGoogleIdToken(
+                    credentialManager = credentialManager,
+                    activityContext = activityContext,
+                    filterByAuthorizedAccounts = false,
+                )
 
             if (idToken.isNullOrBlank()) {
-                return Result.failure(IllegalStateException("No se obtuvo un token de Google válido."))
+                return Result.failure(
+                    IllegalStateException("Google no devolvió sesión. Inicia con tu correo o registra el SHA-1 debug en Firebase."),
+                )
             }
 
             val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
@@ -70,7 +72,31 @@ class VantsAuthRepository(
         } catch (_: GetCredentialCancellationException) {
             Result.failure(IllegalStateException("Inicio de sesión con Google cancelado."))
         } catch (error: Exception) {
-            Result.failure(error)
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
+        }
+    }
+
+    private suspend fun requestSignInWithGoogleToken(
+        credentialManager: CredentialManager,
+        activityContext: Context,
+    ): String? {
+        return try {
+            val option = GetSignInWithGoogleOption.Builder(VantsFirebaseConfig.GOOGLE_WEB_CLIENT_ID)
+                .build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(option)
+                .build()
+            val response = credentialManager.getCredential(request = request, context = activityContext)
+            val credential = response.credential
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                GoogleIdTokenCredential.createFrom(credential.data).idToken
+            } else {
+                null
+            }
+        } catch (_: NoCredentialException) {
+            null
         }
     }
 
@@ -108,6 +134,14 @@ class VantsAuthRepository(
         }
     }
 
+    private fun humanizeAuthError(error: Exception): String = when (error) {
+        is FirebaseAuthUserCollisionException ->
+            "Este correo ya tiene cuenta. Usa 'Iniciar sesión' con tu contraseña o Google."
+        is FirebaseAuthInvalidCredentialsException ->
+            "Correo o contraseña incorrectos. Verifica tus datos."
+        else -> error.localizedMessage ?: "No se pudo completar la autenticación."
+    }
+
     suspend fun signInWithEmail(email: String, password: String): Result<VantsAuthUser> {
         return try {
             val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
@@ -115,7 +149,7 @@ class VantsAuthRepository(
                 ?: return Result.failure(IllegalStateException("No se pudo iniciar sesión."))
             Result.success(user)
         } catch (error: Exception) {
-            Result.failure(error)
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
         }
     }
 
@@ -140,7 +174,7 @@ class VantsAuthRepository(
             firebaseUser.reload().await()
             Result.success(firebaseUser.toVantsUser())
         } catch (error: Exception) {
-            Result.failure(error)
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
         }
     }
 
