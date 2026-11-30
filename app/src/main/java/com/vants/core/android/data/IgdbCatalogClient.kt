@@ -20,7 +20,7 @@ data class IgdbGameItem(
 
 /**
  * Cliente ligero de catálogo IGDB para la app Android (APK).
- * Consume exclusivamente los endpoints cacheados de https://int.vants.cc/api/igdb/*
+ * Consume exclusivamente los endpoints cacheados de https://int.vants.cc/api/igdb/
  * usando t_cover_big / t_thumb para optimizar datos móviles. Cero credenciales en el APK.
  */
 class IgdbCatalogClient(
