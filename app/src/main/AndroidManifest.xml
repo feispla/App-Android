@@ -7,8 +7,8 @@
     <application
         android:name=".VantsApplication"
         android:allowBackup="false"
-        android:icon="@drawable/ic_vants_launcher_img"
-        android:roundIcon="@drawable/ic_vants_launcher_img"
+        android:icon="@drawable/vants_logo"
+        android:roundIcon="@drawable/vants_logo"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.VantsNucleo">

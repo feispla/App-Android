@@ -82,20 +82,12 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .background(Color(0xFF121216), RoundedCornerShape(22.dp))
-                    .padding(14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.vants_logo),
-                    contentDescription = "VANTS",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            Image(
+                painter = painterResource(id = R.drawable.vants_logo),
+                contentDescription = "VANTS",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(88.dp),
+            )
             Text(
                 text = "VANTS",
                 color = Color.White,
