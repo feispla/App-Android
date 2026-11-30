@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,18 +42,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vants.app.R
+import com.vants.app.data.auth.PendingMfaChallenge
+import com.vants.app.domain.VantsTotpValidator
 import com.vants.app.ui.theme.VantsColors
 
 @Composable
 fun AuthScreen(
     isBusy: Boolean,
+    pendingMfaChallenge: PendingMfaChallenge? = null,
     onGoogleSignIn: () -> Unit,
     onEmailSignIn: (email: String, password: String) -> Unit,
     onEmailRegister: (displayName: String, email: String, password: String) -> Unit,
+    onResolveTotp: (factorUid: String, code: String) -> Unit = { _, _ -> },
+    onCancelMfa: () -> Unit = {},
 ) {
     var isRegisterMode by rememberSaveable { mutableStateOf(false) }
     var displayName by rememberSaveable { mutableStateOf("") }
@@ -210,4 +220,86 @@ fun AuthScreen(
             }
         }
     }
+
+    if (pendingMfaChallenge != null) {
+        TotpSignInDialog(
+            challenge = pendingMfaChallenge,
+            isBusy = isBusy,
+            onConfirm = onResolveTotp,
+            onDismiss = onCancelMfa,
+        )
+    }
+}
+
+@Composable
+private fun TotpSignInDialog(
+    challenge: PendingMfaChallenge,
+    isBusy: Boolean,
+    onConfirm: (factorUid: String, code: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedFactorUid by remember(challenge) {
+        mutableStateOf(challenge.totpFactors.firstOrNull()?.uid.orEmpty())
+    }
+    var totpCode by remember(challenge) { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!isBusy) onDismiss() },
+        containerColor = VantsColors.Surface,
+        title = {
+            Text(
+                text = "Verificación 2FA (TOTP)",
+                color = VantsColors.TextPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Ingresa el código de 6 dígitos generado por tu app autenticadora (Google Authenticator, Authy, 1Password, etc.).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VantsColors.TextSecondary,
+                )
+
+                if (challenge.totpFactors.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        challenge.totpFactors.forEach { factor ->
+                            FilterChip(
+                                selected = selectedFactorUid == factor.uid,
+                                onClick = { selectedFactorUid = factor.uid },
+                                label = { Text(factor.displayName) },
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = totpCode,
+                    onValueChange = { totpCode = VantsTotpValidator.sanitizeTotpCode(it) },
+                    label = { Text("Código TOTP (6 dígitos)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selectedFactorUid, totpCode) },
+                enabled = !isBusy && selectedFactorUid.isNotBlank() && VantsTotpValidator.isValidTotpCode(totpCode),
+                colors = ButtonDefaults.buttonColors(containerColor = VantsColors.Crimson),
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                } else {
+                    Text("Verificar y entrar", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isBusy) {
+                Text("Cancelar", color = VantsColors.TextSecondary)
+            }
+        },
+    )
 }

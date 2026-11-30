@@ -176,9 +176,12 @@ private fun VantsAndroidApp(
             Box(modifier = Modifier.padding(innerPadding)) {
                 AuthScreen(
                     isBusy = state.isAuthBusy,
+                    pendingMfaChallenge = state.pendingMfaChallenge,
                     onGoogleSignIn = { viewModel.signInWithGoogle(context) },
                     onEmailSignIn = viewModel::signInWithEmail,
                     onEmailRegister = viewModel::registerWithEmail,
+                    onResolveTotp = viewModel::resolveTotpSignIn,
+                    onCancelMfa = viewModel::cancelMfaChallenge,
                 )
             }
         }
@@ -316,6 +319,10 @@ private fun VantsAndroidApp(
                     onOrganizationIdChange = viewModel::updateOrganizationId,
                     onResendVerification = viewModel::resendVerificationEmail,
                     onReloadVerification = viewModel::reloadVerificationStatus,
+                    onStartTotpEnrollment = viewModel::startTotpEnrollment,
+                    onConfirmTotpEnrollment = viewModel::confirmTotpEnrollment,
+                    onCancelTotpEnrollment = viewModel::cancelTotpEnrollment,
+                    onUnenrollTotpFactor = viewModel::unenrollTotpFactor,
                     onSignOut = { viewModel.signOut(context) },
                 )
 

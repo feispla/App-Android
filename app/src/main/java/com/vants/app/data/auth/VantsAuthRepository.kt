@@ -12,11 +12,17 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthMultiFactorException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.MultiFactorResolver
+import com.google.firebase.auth.TotpMultiFactorGenerator
+import com.google.firebase.auth.TotpSecret
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.vants.app.data.firebase.VantsFirebaseConfig
+import com.vants.app.domain.VantsTotpValidator
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -30,9 +36,30 @@ data class VantsAuthUser(
     val providerIds: List<String>,
 )
 
+data class EnrolledTotpFactor(
+    val uid: String,
+    val displayName: String,
+    val enrollmentTimestampSec: Long,
+)
+
+data class PendingTotpEnrollment(
+    val secret: TotpSecret,
+    val sharedSecretKey: String,
+    val otpAuthUri: String,
+)
+
+data class PendingMfaChallenge(
+    val resolver: MultiFactorResolver,
+    val totpFactors: List<EnrolledTotpFactor>,
+)
+
+class VantsMfaRequiredException(
+    val challenge: PendingMfaChallenge,
+) : Exception("Ingresa el código de 6 dígitos de tu app autenticadora.")
+
 /**
- * Repositorio de autenticación 100 % nativo Android usando Firebase Auth
- * y Android Credential Manager para inicio de sesión con Google.
+ * Repositorio de autenticación 100 % nativo Android usando Firebase Auth,
+ * Android Credential Manager (Google Sign-In) y MFA TOTP (solo app autenticadora, sin SMS).
  */
 class VantsAuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
@@ -47,6 +74,19 @@ class VantsAuthRepository(
     }
 
     fun currentUser(): VantsAuthUser? = auth.currentUser?.toVantsUser()
+
+    fun listEnrolledTotpFactors(): List<EnrolledTotpFactor> {
+        val user = auth.currentUser ?: return emptyList()
+        return user.multiFactor.enrolledFactors
+            .filter { it.factorId == TotpMultiFactorGenerator.FACTOR_ID }
+            .map { info ->
+                EnrolledTotpFactor(
+                    uid = info.uid,
+                    displayName = info.displayName?.trim().orEmpty().ifEmpty { "App autenticadora" },
+                    enrollmentTimestampSec = info.enrollmentTimestamp,
+                )
+            }
+    }
 
     suspend fun signInWithGoogle(activityContext: Context): Result<VantsAuthUser> {
         return try {
@@ -69,6 +109,8 @@ class VantsAuthRepository(
             val user = authResult.user?.toVantsUser()
                 ?: return Result.failure(IllegalStateException("Firebase Auth no devolvió un usuario activo."))
             Result.success(user)
+        } catch (mfaEx: FirebaseAuthMultiFactorException) {
+            toMfaFailure(mfaEx)
         } catch (_: GetCredentialCancellationException) {
             Result.failure(IllegalStateException("Inicio de sesión con Google cancelado."))
         } catch (error: Exception) {
@@ -134,11 +176,123 @@ class VantsAuthRepository(
         }
     }
 
+    private fun toMfaFailure(mfaEx: FirebaseAuthMultiFactorException): Result<VantsAuthUser> {
+        val resolver = mfaEx.resolver
+        val totpFactors = resolver.hints
+            .filter { it.factorId == TotpMultiFactorGenerator.FACTOR_ID }
+            .map { info ->
+                EnrolledTotpFactor(
+                    uid = info.uid,
+                    displayName = info.displayName?.trim().orEmpty().ifEmpty { "App autenticadora" },
+                    enrollmentTimestampSec = info.enrollmentTimestamp,
+                )
+            }
+        if (totpFactors.isEmpty()) {
+            return Result.failure(
+                IllegalStateException("Tu cuenta requiere un segundo factor no soportado aquí (solo TOTP de app autenticadora)."),
+            )
+        }
+        return Result.failure(VantsMfaRequiredException(PendingMfaChallenge(resolver, totpFactors)))
+    }
+
+    /**
+     * Completa el inicio de sesión resolviendo el reto 2FA TOTP de 6 dígitos
+     * en compatibilidad 1:1 con la Web (TotpMultiFactorGenerator.getAssertionForSignIn).
+     */
+    suspend fun resolveTotpSignIn(
+        challenge: PendingMfaChallenge,
+        factorUid: String,
+        code: String,
+    ): Result<VantsAuthUser> {
+        val cleanCode = VantsTotpValidator.sanitizeTotpCode(code)
+        if (!VantsTotpValidator.isValidTotpCode(cleanCode)) {
+            return Result.failure(IllegalArgumentException("Ingresa un código TOTP válido de 6 dígitos."))
+        }
+        return try {
+            val assertion = TotpMultiFactorGenerator.getAssertionForSignIn(factorUid, cleanCode)
+            val result = challenge.resolver.resolveSignIn(assertion).await()
+            val user = result.user?.toVantsUser()
+                ?: return Result.failure(IllegalStateException("No se pudo completar el inicio de sesión 2FA."))
+            Result.success(user)
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
+        }
+    }
+
+    /**
+     * Inicia inscripción de factor TOTP: multiFactor.session -> TotpMultiFactorGenerator.generateSecret.
+     * La clave Base32 y la URI `otpauth://` se generan 100 % local (sin APIs externas).
+     */
+    suspend fun startTotpEnrollment(): Result<PendingTotpEnrollment> {
+        val firebaseUser = auth.currentUser
+            ?: return Result.failure(IllegalStateException("No hay sesión activa."))
+        if (!firebaseUser.isEmailVerified) {
+            return Result.failure(IllegalStateException("Verifica tu correo electrónico antes de activar 2FA TOTP."))
+        }
+        return try {
+            val session = firebaseUser.multiFactor.session.await()
+            val secret = TotpMultiFactorGenerator.generateSecret(session).await()
+            val accountName = firebaseUser.email?.trim().orEmpty().ifEmpty { firebaseUser.uid }
+            val otpAuthUri = secret.generateQrCodeUrl(accountName, "VANTS")
+            Result.success(
+                PendingTotpEnrollment(
+                    secret = secret,
+                    sharedSecretKey = secret.sharedSecretKey,
+                    otpAuthUri = otpAuthUri,
+                ),
+            )
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
+        }
+    }
+
+    /**
+     * Confirma la inscripción TOTP con el código de 6 dígitos de la app autenticadora.
+     */
+    suspend fun finishTotpEnrollment(
+        enrollment: PendingTotpEnrollment,
+        code: String,
+        displayName: String,
+    ): Result<List<EnrolledTotpFactor>> {
+        val firebaseUser = auth.currentUser
+            ?: return Result.failure(IllegalStateException("No hay sesión activa."))
+        val cleanCode = VantsTotpValidator.sanitizeTotpCode(code)
+        if (!VantsTotpValidator.isValidTotpCode(cleanCode)) {
+            return Result.failure(IllegalArgumentException("Ingresa el código de 6 dígitos de tu app autenticadora."))
+        }
+        val cleanLabel = VantsTotpValidator.sanitizeFactorLabel(displayName)
+        return try {
+            val assertion = TotpMultiFactorGenerator.getAssertionForEnrollment(enrollment.secret, cleanCode)
+            firebaseUser.multiFactor.enroll(assertion, cleanLabel).await()
+            firebaseUser.reload().await()
+            Result.success(listEnrolledTotpFactors())
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
+        }
+    }
+
+    /**
+     * Elimina un factor TOTP inscrito por su UID.
+     */
+    suspend fun unenrollTotpFactor(factorUid: String): Result<List<EnrolledTotpFactor>> {
+        val firebaseUser = auth.currentUser
+            ?: return Result.failure(IllegalStateException("No hay sesión activa."))
+        return try {
+            firebaseUser.multiFactor.unenroll(factorUid).await()
+            firebaseUser.reload().await()
+            Result.success(listEnrolledTotpFactors())
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException(humanizeAuthError(error)))
+        }
+    }
+
     private fun humanizeAuthError(error: Exception): String = when (error) {
         is FirebaseAuthUserCollisionException ->
             "Este correo ya tiene cuenta. Usa 'Iniciar sesión' con tu contraseña o Google."
         is FirebaseAuthInvalidCredentialsException ->
-            "Correo o contraseña incorrectos. Verifica tus datos."
+            "Código o credenciales incorrectas. Verifica tus datos."
+        is FirebaseAuthRecentLoginRequiredException ->
+            "Por seguridad, cierra sesión y vuelve a entrar para modificar 2FA."
         else -> error.localizedMessage ?: "No se pudo completar la autenticación."
     }
 
@@ -148,6 +302,8 @@ class VantsAuthRepository(
             val user = result.user?.toVantsUser()
                 ?: return Result.failure(IllegalStateException("No se pudo iniciar sesión."))
             Result.success(user)
+        } catch (mfaEx: FirebaseAuthMultiFactorException) {
+            toMfaFailure(mfaEx)
         } catch (error: Exception) {
             Result.failure(IllegalStateException(humanizeAuthError(error)))
         }
@@ -218,7 +374,7 @@ class VantsAuthRepository(
         uid = uid,
         email = email.orEmpty(),
         displayName = displayName?.trim().orEmpty().ifEmpty {
-            email?.substringBefore("@").orEmpty().ifEmpty { "Operador VANTS" }
+            email?.substringBefore("@").orEmpty().ifEmpty { "Jugador VANTS" }
         },
         emailVerified = isEmailVerified,
         providerIds = providerData.map { it.providerId },

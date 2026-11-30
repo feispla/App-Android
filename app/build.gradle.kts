@@ -97,6 +97,9 @@ dependencies {
     // Confirmación biométrica para decisiones HITL críticas (Fase 2)
     implementation("androidx.biometric:biometric:1.1.0")
 
+    // Generación 100 % local de códigos QR para TOTP 2FA (cero envío del secreto a APIs externas)
+    implementation("com.google.zxing:core:3.5.3")
+
     // Pruebas unitarias JVM
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

@@ -4,8 +4,12 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vants.app.data.ai.VantsAndroidOrchestrator
+import com.vants.app.data.auth.EnrolledTotpFactor
+import com.vants.app.data.auth.PendingMfaChallenge
+import com.vants.app.data.auth.PendingTotpEnrollment
 import com.vants.app.data.auth.VantsAuthRepository
 import com.vants.app.data.auth.VantsAuthUser
+import com.vants.app.data.auth.VantsMfaRequiredException
 import com.vants.app.data.firebase.VantsFirebaseConfig
 import com.vants.app.data.firestore.VantsHitlRepository
 import com.vants.app.domain.AgentDomain
@@ -33,6 +37,10 @@ data class VantsUiState(
     val isAuthLoading: Boolean = true,
     val isAuthBusy: Boolean = false,
     val user: VantsAuthUser? = null,
+    val enrolledTotpFactors: List<EnrolledTotpFactor> = emptyList(),
+    val pendingTotpEnrollment: PendingTotpEnrollment? = null,
+    val isTotpBusy: Boolean = false,
+    val pendingMfaChallenge: PendingMfaChallenge? = null,
     val selectedTab: VantsTab = VantsTab.COMMAND,
     val selectedRole: VantsUserRole = VantsUserRole.HEAD_COACH,
     val selectedDomainOverride: AgentDomain? = null,
@@ -68,10 +76,14 @@ class VantsViewModel(
     init {
         viewModelScope.launch {
             authRepository.authState.collect { user ->
+                val factors = if (user != null) authRepository.listEnrolledTotpFactors() else emptyList()
                 _uiState.update {
                     it.copy(
                         isAuthLoading = false,
                         user = user,
+                        enrolledTotpFactors = factors,
+                        pendingTotpEnrollment = if (user == null) null else it.pendingTotpEnrollment,
+                        pendingMfaChallenge = if (user != null) null else it.pendingMfaChallenge,
                         tasks = if (user == null) emptyList() else it.tasks,
                         scoutingReports = if (user == null) emptyList() else it.scoutingReports,
                     )
@@ -147,14 +159,23 @@ class VantsViewModel(
                     onSuccess = {
                         state.copy(
                             isAuthBusy = false,
-                            statusMessage = "Sesión Google iniciada en Núcleo VANTS Android.",
+                            pendingMfaChallenge = null,
+                            statusMessage = "Sesión Google iniciada en VANTS.",
                         )
                     },
                     onFailure = { error ->
-                        state.copy(
-                            isAuthBusy = false,
-                            errorMessage = error.localizedMessage ?: "No se pudo iniciar sesión con Google.",
-                        )
+                        if (error is VantsMfaRequiredException) {
+                            state.copy(
+                                isAuthBusy = false,
+                                pendingMfaChallenge = error.challenge,
+                                errorMessage = null,
+                            )
+                        } else {
+                            state.copy(
+                                isAuthBusy = false,
+                                errorMessage = error.localizedMessage ?: "No se pudo iniciar sesión con Google.",
+                            )
+                        }
                     },
                 )
             }
@@ -171,11 +192,132 @@ class VantsViewModel(
             val result = authRepository.signInWithEmail(email, password)
             _uiState.update { state ->
                 result.fold(
-                    onSuccess = { state.copy(isAuthBusy = false, statusMessage = "Bienvenido a Núcleo VANTS Android.") },
+                    onSuccess = {
+                        state.copy(
+                            isAuthBusy = false,
+                            pendingMfaChallenge = null,
+                            statusMessage = "Bienvenido a VANTS.",
+                        )
+                    },
+                    onFailure = { err ->
+                        if (err is VantsMfaRequiredException) {
+                            state.copy(
+                                isAuthBusy = false,
+                                pendingMfaChallenge = err.challenge,
+                                errorMessage = null,
+                            )
+                        } else {
+                            state.copy(
+                                isAuthBusy = false,
+                                errorMessage = err.localizedMessage ?: "Error al iniciar sesión.",
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun resolveTotpSignIn(factorUid: String, code: String) {
+        val challenge = _uiState.value.pendingMfaChallenge ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAuthBusy = true, errorMessage = null) }
+            val result = authRepository.resolveTotpSignIn(challenge, factorUid, code)
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = {
+                        state.copy(
+                            isAuthBusy = false,
+                            pendingMfaChallenge = null,
+                            statusMessage = "Verificación 2FA TOTP completada.",
+                        )
+                    },
                     onFailure = { err ->
                         state.copy(
                             isAuthBusy = false,
-                            errorMessage = err.localizedMessage ?: "Error al iniciar sesión.",
+                            errorMessage = err.localizedMessage ?: "Código 2FA inválido.",
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun cancelMfaChallenge() {
+        _uiState.update { it.copy(pendingMfaChallenge = null, isAuthBusy = false) }
+    }
+
+    fun startTotpEnrollment() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTotpBusy = true, errorMessage = null) }
+            val result = authRepository.startTotpEnrollment()
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { enrollment ->
+                        state.copy(
+                            isTotpBusy = false,
+                            pendingTotpEnrollment = enrollment,
+                            statusMessage = "Escanea el QR o copia la clave Base32 en tu app autenticadora.",
+                        )
+                    },
+                    onFailure = { err ->
+                        state.copy(
+                            isTotpBusy = false,
+                            errorMessage = err.localizedMessage ?: "No se pudo generar el secreto TOTP.",
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun confirmTotpEnrollment(code: String, label: String) {
+        val enrollment = _uiState.value.pendingTotpEnrollment ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTotpBusy = true, errorMessage = null) }
+            val result = authRepository.finishTotpEnrollment(enrollment, code, label)
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { factors ->
+                        state.copy(
+                            isTotpBusy = false,
+                            pendingTotpEnrollment = null,
+                            enrolledTotpFactors = factors,
+                            statusMessage = "2FA TOTP activado correctamente en tu cuenta.",
+                        )
+                    },
+                    onFailure = { err ->
+                        state.copy(
+                            isTotpBusy = false,
+                            errorMessage = err.localizedMessage ?: "Código de 6 dígitos incorrecto.",
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun cancelTotpEnrollment() {
+        _uiState.update { it.copy(pendingTotpEnrollment = null, isTotpBusy = false) }
+    }
+
+    fun unenrollTotpFactor(factorUid: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTotpBusy = true, errorMessage = null) }
+            val result = authRepository.unenrollTotpFactor(factorUid)
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { factors ->
+                        state.copy(
+                            isTotpBusy = false,
+                            enrolledTotpFactors = factors,
+                            statusMessage = "Factor 2FA TOTP eliminado.",
+                        )
+                    },
+                    onFailure = { err ->
+                        state.copy(
+                            isTotpBusy = false,
+                            errorMessage = err.localizedMessage ?: "No se pudo eliminar el factor 2FA.",
                         )
                     },
                 )
