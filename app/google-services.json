@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "238603325169-mc8rilqk64g1uocfkiadjv620vkss0fh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vants.app",
+            "certificate_hash": "1372d6228654165e19e7367b6b33d8f5362af279"
+          }
+        },
+        {
           "client_id": "238603325169-gsr0mvn1pqqa90bpdobaomqccva8ehb6.apps.googleusercontent.com",
           "client_type": 3
         }
