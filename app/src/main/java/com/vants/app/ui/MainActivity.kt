@@ -126,9 +126,21 @@ private fun VantsAndroidApp(
     val games = remember { listOf("FF", "WR", "MLBB", "CODM") }
     var activeGameIdx by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var igdbResults by remember { mutableStateOf<List<com.vants.core.android.data.IgdbGameItem>>(emptyList()) }
+    val igdbClient = remember { com.vants.core.android.data.IgdbCatalogClient() }
     var selectedNav by remember { mutableStateOf(EsportsNavTab.INICIO) }
     var overlay by remember { mutableStateOf(SecondaryOverlay.NONE) }
     var showMoreSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.length < 2) {
+            igdbResults = emptyList()
+        } else {
+            kotlinx.coroutines.delay(300)
+            igdbResults = igdbClient.searchGames(q, limit = 5, size = "t_thumb")
+        }
+    }
 
     LaunchedEffect(state.user?.uid) { phase2.bind(state.user) }
 
@@ -256,6 +268,38 @@ private fun VantsAndroidApp(
                     onResend = viewModel::resendVerificationEmail,
                     onReload = viewModel::reloadVerificationStatus,
                 )
+            }
+
+            if (igdbResults.isNotEmpty()) {
+                Surface(
+                    color = Color(0xFF141417),
+                    border = BorderStroke(1.dp, Color(0xFF27272A)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Resultados IGDB (vants.cc)", color = VantsOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        igdbResults.forEach { g ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { searchQuery = "" }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(g.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    g.genres.firstOrNull() ?: "#${g.igdbId}",
+                                    color = Color(0xFFA1A1AA),
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             when (overlay) {
