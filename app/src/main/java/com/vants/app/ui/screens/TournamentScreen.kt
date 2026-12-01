@@ -51,7 +51,7 @@ fun TournamentScreen(
     onIngest: (MatchEventDraft) -> Unit,
     onMarkProcessed: (MatchEventRecord) -> Unit,
 ) {
-    var provider by rememberSaveable { mutableStateOf(MatchProvider.FACEIT) }
+    var provider by rememberSaveable { mutableStateOf(MatchProvider.RIOT) }
     var game by rememberSaveable { mutableStateOf("Mobile Legends") }
     var tournament by rememberSaveable { mutableStateOf("") }
     var region by rememberSaveable { mutableStateOf("LATAM") }
@@ -79,7 +79,7 @@ fun TournamentScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MatchProvider.entries.forEach { option ->
+                    MatchProvider.MOVIL.forEach { option ->
                         FilterChip(
                             selected = provider == option,
                             onClick = { provider = option },

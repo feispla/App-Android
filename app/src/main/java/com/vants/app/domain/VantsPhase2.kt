@@ -12,7 +12,22 @@ enum class MatchProvider(val wireValue: String, val labelEs: String) {
     companion object {
         fun fromWire(raw: String?): MatchProvider =
             entries.firstOrNull { it.wireValue == raw?.trim()?.lowercase() } ?: DISCORD
+
+        /**
+         * Proveedores que se ofrecen en la app: solo esports móviles (Riot = Wild Rift,
+         * Discord, Twitch y YouTube). STEAM y FACEIT son plataformas de PC: se conservan
+         * en el enum únicamente para leer eventos antiguos de Firestore.
+         */
+        val MOVIL: List<MatchProvider> = listOf(RIOT, DISCORD, TWITCH, YOUTUBE)
     }
+}
+
+/** Plataformas de IGDB que cuentan como juego móvil en VANTS Android. */
+object PlataformasMovil {
+    private val MOVIL = setOf("android", "ios", "ipad", "iphone")
+
+    fun esMovil(plataformas: List<String>): Boolean =
+        plataformas.any { p -> p.trim().lowercase() in MOVIL }
 }
 
 enum class MatchEventStatus(val wireValue: String, val labelEs: String) {

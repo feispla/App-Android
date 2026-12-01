@@ -154,7 +154,7 @@ fun VantsEsportsTopHeader(
                 }
             }
 
-            // Selector de juego activo (CS2 / VAL / FN)
+            // Selector de juego móvil activo (FF / WR / MLBB / CODM)
             Surface(
                 onClick = onCycleGame,
                 shape = CircleShape,
@@ -601,7 +601,7 @@ fun VantsJugarScreen(
                 }
             }
 
-            // Cola en vivo desde PC
+            // Cola en vivo desde el móvil
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),

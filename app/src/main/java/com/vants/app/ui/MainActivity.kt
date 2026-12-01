@@ -138,7 +138,10 @@ private fun VantsAndroidApp(
             igdbResults = emptyList()
         } else {
             kotlinx.coroutines.delay(300)
-            igdbResults = igdbClient.searchGames(q, limit = 5, size = "t_thumb")
+            // Solo juegos móviles (Android / iOS): la app no muestra juegos de PC ni de consola.
+            igdbResults = igdbClient.searchGames(q, limit = 15, size = "t_thumb")
+                .filter { com.vants.app.domain.PlataformasMovil.esMovil(it.platforms) }
+                .take(5)
         }
     }
 

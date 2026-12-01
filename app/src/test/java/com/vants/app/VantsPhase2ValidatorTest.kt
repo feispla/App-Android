@@ -13,8 +13,8 @@ class VantsPhase2ValidatorTest {
     private val ts = "SERVER_TIMESTAMP"
 
     private val draft = MatchEventDraft(
-        provider = MatchProvider.FACEIT,
-        gameTitle = "Mobile Legends",
+        provider = MatchProvider.RIOT,
+        gameTitle = "Wild Rift",
         tournament = "Copa VANTS " + "x".repeat(200),
         region = "LATAM",
         mvpTag = "Kairox#LATAM",
@@ -27,9 +27,29 @@ class VantsPhase2ValidatorTest {
         assertEquals(VantsPhase2Validator.MATCH_EVENT_KEYS, payload.keys)
         assertEquals(11, payload.size)
         assertEquals("ingested", payload["status"])
-        assertEquals("faceit", payload["provider"])
+        assertEquals("riot", payload["provider"])
         assertEquals("task_abc", payload["linkedTaskId"])
         assertTrue((payload["tournament"] as String).length <= 100)
+    }
+
+    @Test
+    fun `la app solo ofrece proveedores de esports moviles`() {
+        assertEquals(
+            listOf(MatchProvider.RIOT, MatchProvider.DISCORD, MatchProvider.TWITCH, MatchProvider.YOUTUBE),
+            MatchProvider.MOVIL,
+        )
+        assertFalse(MatchProvider.STEAM in MatchProvider.MOVIL)
+        assertFalse(MatchProvider.FACEIT in MatchProvider.MOVIL)
+        // Los eventos antiguos con proveedores de PC se siguen pudiendo leer.
+        assertEquals(MatchProvider.FACEIT, MatchProvider.fromWire("faceit"))
+    }
+
+    @Test
+    fun `IGDB solo muestra juegos moviles`() {
+        assertTrue(com.vants.app.domain.PlataformasMovil.esMovil(listOf("PC", "Android")))
+        assertTrue(com.vants.app.domain.PlataformasMovil.esMovil(listOf("iOS")))
+        assertFalse(com.vants.app.domain.PlataformasMovil.esMovil(listOf("PC", "PS5", "XONE")))
+        assertFalse(com.vants.app.domain.PlataformasMovil.esMovil(emptyList()))
     }
 
     @Test(expected = IllegalArgumentException::class)
