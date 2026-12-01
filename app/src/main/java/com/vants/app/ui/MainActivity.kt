@@ -17,11 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -33,9 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -79,14 +72,21 @@ import com.vants.app.ui.screens.VantsInicioScreen
 import com.vants.app.ui.screens.VantsJugarScreen
 import com.vants.app.ui.screens.VantsMonitorearScreen
 import com.vants.app.ui.screens.VantsOrange
+import com.vants.app.ui.screens.BarraCompeticion
+import com.vants.app.ui.screens.PestanaCompeticion
+import com.vants.app.ui.screens.RankingScreen
+import com.vants.app.ui.screens.TorneoDetalleScreen
+import com.vants.app.ui.screens.TorneosScreen
 import com.vants.app.ui.theme.VantsColors
 import com.vants.app.ui.theme.VantsTheme
 
 private enum class EsportsNavTab(val label: String) {
     INICIO("Inicio"),
     JUGAR("Jugar"),
+    RANKING("Ranking"),
     MONITOREAR("Monitorear"),
     CLUBES("Clubes"),
+    OPERADOR("Partidas"),
     MAS("Más"),
 }
 
@@ -116,7 +116,9 @@ class MainActivity : FragmentActivity() {
 private fun VantsAndroidApp(
     viewModel: VantsViewModel = viewModel(),
     phase2: Phase2ViewModel = viewModel(),
+    competicion: CompeticionViewModel = viewModel(),
 ) {
+    val comp by competicion.state.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val p2 by phase2.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -230,36 +232,26 @@ private fun VantsAndroidApp(
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0E0E11)) {
-                EsportsNavTab.entries.forEach { tab ->
-                    val icon = when (tab) {
-                        EsportsNavTab.INICIO -> Icons.Filled.Home
-                        EsportsNavTab.JUGAR -> Icons.AutoMirrored.Filled.Send
-                        EsportsNavTab.MONITOREAR -> Icons.Filled.ShowChart
-                        EsportsNavTab.CLUBES -> Icons.Filled.Groups
-                        EsportsNavTab.MAS -> Icons.Filled.MoreHoriz
+            val actual = when {
+                overlay != SecondaryOverlay.NONE -> null
+                selectedNav == EsportsNavTab.INICIO -> PestanaCompeticion.INICIO
+                selectedNav == EsportsNavTab.CLUBES -> PestanaCompeticion.SOCIAL
+                selectedNav == EsportsNavTab.JUGAR -> PestanaCompeticion.JUGAR
+                selectedNav == EsportsNavTab.RANKING -> PestanaCompeticion.RANKING
+                else -> null
+            }
+            BarraCompeticion(actual = actual) { p ->
+                if (p == PestanaCompeticion.MAS) {
+                    showMoreSheet = true
+                } else {
+                    overlay = SecondaryOverlay.NONE
+                    competicion.abrir(null)
+                    selectedNav = when (p) {
+                        PestanaCompeticion.INICIO -> EsportsNavTab.INICIO
+                        PestanaCompeticion.SOCIAL -> EsportsNavTab.CLUBES
+                        PestanaCompeticion.JUGAR -> EsportsNavTab.JUGAR
+                        else -> EsportsNavTab.RANKING
                     }
-                    val isSelected = overlay == SecondaryOverlay.NONE && selectedNav == tab
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = {
-                            if (tab == EsportsNavTab.MAS) {
-                                showMoreSheet = true
-                            } else {
-                                overlay = SecondaryOverlay.NONE
-                                selectedNav = tab
-                            }
-                        },
-                        label = { Text(tab.label, fontSize = 11.sp, maxLines = 1) },
-                        icon = { Icon(imageVector = icon, contentDescription = tab.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = Color.White,
-                            unselectedIconColor = Color(0xFF8E8E93),
-                            unselectedTextColor = Color(0xFF8E8E93),
-                            indicatorColor = Color(0xFF1E1E24),
-                        ),
-                    )
                 }
             }
         },
@@ -355,7 +347,28 @@ private fun VantsAndroidApp(
                         onOpenDetails = { overlay = SecondaryOverlay.LEADERBOARD },
                     )
 
-                    EsportsNavTab.JUGAR -> VantsJugarScreen(
+                    EsportsNavTab.JUGAR -> {
+                        val elegido = comp.seleccionado?.let { slug -> comp.torneos.firstOrNull { it.slug == slug } }
+                        if (elegido != null) {
+                            TorneoDetalleScreen(
+                                t = elegido,
+                                inscritos = comp.inscritos[elegido.slug],
+                                urlWeb = competicion.web.urlTorneo(elegido.slug),
+                                onVolver = { competicion.abrir(null) },
+                            )
+                        } else {
+                            TorneosScreen(
+                                state = comp,
+                                onAbrir = competicion::abrir,
+                                onReintentar = competicion::recargarTorneos,
+                                urlCrear = competicion.web.urlCrearTorneo(),
+                            )
+                        }
+                    }
+
+                    EsportsNavTab.RANKING -> RankingScreen(state = comp, onReintentar = competicion::recargarRanking)
+
+                    EsportsNavTab.OPERADOR -> VantsJugarScreen(
                         activeGame = activeGame,
                         tournamentContent = {
                             TournamentScreen(
@@ -426,10 +439,15 @@ private fun VantsAndroidApp(
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 8.dp),
             ) {
-                MoreSheetRow(Icons.Filled.SportsEsports, "Partidas") {
+                MoreSheetRow(Icons.Filled.SportsEsports, "Partidas del operador") {
                     showMoreSheet = false
                     overlay = SecondaryOverlay.NONE
-                    selectedNav = EsportsNavTab.JUGAR
+                    selectedNav = EsportsNavTab.OPERADOR
+                }
+                MoreSheetRow(Icons.Filled.ShowChart, "Monitorear (agentes y scouting)") {
+                    showMoreSheet = false
+                    overlay = SecondaryOverlay.NONE
+                    selectedNav = EsportsNavTab.MONITOREAR
                 }
                 MoreSheetRow(Icons.Filled.EmojiEvents, "Rango") {
                     showMoreSheet = false
@@ -438,7 +456,7 @@ private fun VantsAndroidApp(
                 MoreSheetRow(Icons.Filled.TrackChanges, "Misiones") {
                     showMoreSheet = false
                     overlay = SecondaryOverlay.NONE
-                    selectedNav = EsportsNavTab.JUGAR
+                    selectedNav = EsportsNavTab.OPERADOR
                 }
                 MoreSheetRow(Icons.Filled.ShoppingBag, "Tienda") {
                     showMoreSheet = false

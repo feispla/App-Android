@@ -125,5 +125,7 @@ dependencies {
 
     // Pruebas unitarias JVM
     testImplementation("junit:junit:4.13.2")
+    // org.json real en tests JVM (el de android.jar es un stub).
+    testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
